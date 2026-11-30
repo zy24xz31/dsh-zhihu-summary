@@ -7,6 +7,8 @@ window.__ModuleLoader__.load({
   id: 'dsh-zhihu-summary',
   factory: (require) => {
     const React = require('react')
+    let ReactDOM = null
+    try { ReactDOM = require('react-dom') } catch { /* optional */ }
     const h = React.createElement
 
     const PANEL_ID = 'dsh-zhihu-summary'
@@ -88,7 +90,11 @@ window.__ModuleLoader__.load({
 
     const ensureStyles = () => {
       if (typeof document === 'undefined') return
-      if (document.getElementById('dsh-zhihu-summary-client-css')) return
+      const existing = document.getElementById('dsh-zhihu-summary-client-css')
+      if (existing) {
+        if (existing.textContent !== CSS) existing.textContent = CSS
+        return
+      }
       const el = document.createElement('style')
       el.id = 'dsh-zhihu-summary-client-css'
       el.textContent = CSS
@@ -175,15 +181,53 @@ window.__ModuleLoader__.load({
       const fullUrl = (typeof location !== 'undefined' ? location.origin : '') + CONSOLE_PATH
       const frameSrc = CONSOLE_PATH + (nonce ? '?_r=' + nonce : '')
 
-      return h('div', {
+      const modalNode = h('div', {
         'data-lz-modal-bg': '',
+        style: {
+          position: 'fixed',
+          inset: 0,
+          zIndex: 99999,
+          background: 'rgba(0,0,0,.58)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px',
+          boxSizing: 'border-box',
+        },
         onClick: (ev) => {
           if (ev.target === ev.currentTarget) onClose()
         },
       },
-        h('div', { 'data-lz-modal': '', role: 'dialog', 'aria-label': '知乎独立控制台' },
-          h('div', { 'data-lz-modal-bar': '' },
-            h('div', { style: { fontWeight: 600, fontSize: '14px' }, 'data-lz-grow': '' }, '知乎独立控制台（页内同源）'),
+        h('div', {
+          'data-lz-modal': '',
+          role: 'dialog',
+          'aria-label': '知乎独立控制台',
+          style: {
+            width: 'min(900px, 92vw)',
+            height: 'min(86vh, 820px)',
+            background: 'var(--dsw-alias-bg-base, #14171f)',
+            color: 'var(--dsw-alias-label-primary, #edf1f7)',
+            border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,.3))',
+            borderRadius: '14px',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            boxShadow: '0 18px 48px rgba(0,0,0,.45)',
+          },
+        },
+          h('div', {
+            'data-lz-modal-bar': '',
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 14px',
+              borderBottom: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,.2))',
+              background: 'var(--dsw-alias-bg-secondary, rgba(128,128,128,.08))',
+              flexShrink: 0,
+            },
+          },
+            h('div', { style: { fontWeight: 600, fontSize: '14px', flex: 1, minWidth: 0 }, 'data-lz-grow': '' }, '知乎独立控制台（页内同源）'),
             h('button', { 'data-lz-btn': '', onClick: () => setNonce((n) => n + 1) }, '刷新'),
             h('button', {
               'data-lz-btn': '',
@@ -197,11 +241,17 @@ window.__ModuleLoader__.load({
           h('iframe', {
             key: nonce,
             'data-lz-modal-frame': '',
+            style: { flex: 1, width: '100%', height: '100%', minHeight: '420px', border: 0, background: '#fff' },
             src: frameSrc,
             title: '知乎独立控制台',
           })
         )
       )
+
+      if (ReactDOM && typeof ReactDOM.createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+        return ReactDOM.createPortal(modalNode, document.body)
+      }
+      return modalNode
     }
 
     function SettingsSection({ state, embedded, onOpenConsole }) {
@@ -482,6 +532,7 @@ window.__ModuleLoader__.load({
             h('iframe', {
               key: risk.id,
               'data-lz-risk-frame': '',
+              style: { width: '100%', height: '460px', border: '1px solid var(--dsw-alias-border-primary, rgba(128,128,128,.28))', borderRadius: '8px', background: '#fff' },
               src: buildRiskProxySrc(risk.id, risk.riskUrl),
               title: '知乎安全验证',
             })

@@ -1,4 +1,4 @@
-# dsh-zhihu-summary (v0.3.3)
+# dsh-zhihu-summary (v0.3.4)
 
 基于本机知乎登录态的 DSH（DeepSeek Harness）极简非官方知乎总结插件：支持在手机原生界面（ccch1mneyyy/dsh-Go）、网页版工作台以及 Windows / macOS / Linux 桌面环境使用，可让 AI 辅助完成内容总结、正文与评论区看图、搜索、查答主、管理收藏夹与起草回答/文章草稿。
 
