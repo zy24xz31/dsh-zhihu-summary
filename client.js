@@ -348,6 +348,16 @@ window.__ModuleLoader__.load({
               try {
                 const p = await jget('/qr/poll?id=' + encodeURIComponent(sessionId))
                 if (!mountedRef.current || pollSessionRef.current !== sessionId) return
+                const terminal = ['succeeded', 'expired', 'failed', 'risk_control', 'none'].includes(p.status)
+                if (p.ok === false && !terminal) {
+                  pollFailRef.current += 1
+                  setQr((prev) => ({ ...(prev || {}), ...p }))
+                  if (pollFailRef.current >= 5) {
+                    stopPolling()
+                    flash('扫码状态轮询连续失败，已停止：' + (p.message || '请重试'), true)
+                  }
+                  return
+                }
                 pollFailRef.current = 0
                 setQr((prev) => ({ ...(prev || {}), ...p }))
                 if (p.status === 'succeeded') {
