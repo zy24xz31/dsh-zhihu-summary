@@ -16,9 +16,15 @@ window.__ModuleLoader__.load({
     const CONSOLE_PATH = '/zhihu/console'
 
     const asJson = async (res) => {
-      if (res.ok) return res.json()
-      const why = res.status === 401 ? '（未登录 / 未鉴权）' : res.status === 403 ? '（被宿主拦截）' : ''
-      throw new Error('HTTP ' + res.status + why)
+      const text = await res.text()
+      let data = null
+      try { data = text ? JSON.parse(text) : null } catch { /* non-JSON */ }
+      if (!res.ok) {
+        const why = res.status === 401 ? '（未登录 / 未鉴权）' : res.status === 403 ? '（被宿主拦截）' : ''
+        throw new Error((data && data.error) || ('HTTP ' + res.status + why))
+      }
+      if (!data || typeof data !== 'object') throw new Error('接口返回非 JSON 响应（HTTP ' + res.status + '）')
+      return data
     }
     const jget = async (p) => asJson(await fetch(API + p, { credentials: 'same-origin' }))
     const jpost = async (p, body) => asJson(await fetch(API + p, {
@@ -140,6 +146,7 @@ window.__ModuleLoader__.load({
             setAccounts(Array.isArray(data.accounts) ? data.accounts : [])
             setActiveId(data.activeId || '')
             if (data.settings) setSettings(data.settings)
+            if (data.storeError) flash(data.storeError, true)
           }
         } catch (err) {
           flash('读取知乎插件状态失败：' + (err?.message || err), true)
@@ -264,16 +271,31 @@ window.__ModuleLoader__.load({
       const [risk, setRisk] = React.useState(null)
       const [localConsoleOpen, setLocalConsoleOpen] = React.useState(false)
       const pollRef = React.useRef(null)
+      const pollInFlightRef = React.useRef(false)
+      const pollFailRef = React.useRef(0)
+      const pollSessionRef = React.useRef('')
+      const mountedRef = React.useRef(true)
       const riskRef = React.useRef(null)
 
       riskRef.current = risk
 
+      const stopPolling = React.useCallback(() => {
+        if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+        pollInFlightRef.current = false
+        pollFailRef.current = 0
+        pollSessionRef.current = ''
+      }, [])
+
       const openConsole = onOpenConsole || (() => setLocalConsoleOpen(true))
 
       React.useEffect(() => { setDraft(settings) }, [settings])
-      React.useEffect(() => () => {
-        if (pollRef.current) clearInterval(pollRef.current)
-      }, [])
+      React.useEffect(() => {
+        mountedRef.current = true
+        return () => {
+          mountedRef.current = false
+          stopPolling()
+        }
+      }, [stopPolling])
 
       const openRisk = React.useCallback((sessionId, riskUrl, mode, tip) => {
         setRisk({
@@ -301,13 +323,14 @@ window.__ModuleLoader__.load({
 
       const startQr = React.useCallback(async (usePrewarm = false, inheritAttemptId = '') => {
         setBusy(true)
-        if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+        stopPolling()
         setRisk(null)
         try {
           const res = await jpost('/qr/start', {
             useChromiumPrewarm: Boolean(usePrewarm),
             inheritAttemptId: inheritAttemptId || '',
           })
+          if (!mountedRef.current) return
           if (!res.ok) throw new Error(res.error || '获取二维码失败')
           setQr(res)
           if (res.status === 'risk_control') {
@@ -317,36 +340,51 @@ window.__ModuleLoader__.load({
           }
           flash(res.message || '请使用知乎 App 扫码')
           if (res.id && res.status === 'waiting') {
+            const sessionId = res.id
+            pollSessionRef.current = sessionId
             pollRef.current = setInterval(async () => {
+              if (!mountedRef.current || pollInFlightRef.current || pollSessionRef.current !== sessionId) return
+              pollInFlightRef.current = true
               try {
-                const p = await jget('/qr/poll?id=' + encodeURIComponent(res.id))
+                const p = await jget('/qr/poll?id=' + encodeURIComponent(sessionId))
+                if (!mountedRef.current || pollSessionRef.current !== sessionId) return
+                pollFailRef.current = 0
                 setQr((prev) => ({ ...(prev || {}), ...p }))
                 if (p.status === 'succeeded') {
-                  clearInterval(pollRef.current); pollRef.current = null
+                  stopPolling()
                   setRisk(null)
                   flash('扫码登录成功')
                   refresh()
                 } else if (p.status === 'risk_control') {
-                  clearInterval(pollRef.current); pollRef.current = null
+                  stopPolling()
                   flash('扫码触发知乎安全验证，请在下方完成验证', true)
-                  openRisk(res.id, p.riskUrl, 'qr', p.message || '触发知乎安全验证：请在下方完成验证，通过后会自动重新生成二维码。')
-                } else if (p.status === 'expired' || p.status === 'failed') {
-                  clearInterval(pollRef.current); pollRef.current = null
+                  openRisk(sessionId, p.riskUrl, 'qr', p.message || '触发知乎安全验证：请在下方完成验证，通过后会自动重新生成二维码。')
+                } else if (p.status === 'expired' || p.status === 'failed' || p.status === 'none') {
+                  stopPolling()
                   flash(p.message || '扫码结束', true)
                 }
-              } catch { /* ignore transient */ }
+              } catch (err) {
+                if (!mountedRef.current || pollSessionRef.current !== sessionId) return
+                pollFailRef.current += 1
+                if (pollFailRef.current >= 5) {
+                  stopPolling()
+                  flash('扫码状态轮询连续失败，已停止：' + (err?.message || err), true)
+                }
+              } finally {
+                pollInFlightRef.current = false
+              }
             }, 2500)
           }
         } catch (err) {
-          flash(err?.message || '获取二维码失败', true)
+          if (mountedRef.current) flash(err?.message || '获取二维码失败', true)
         } finally {
-          setBusy(false)
+          if (mountedRef.current) setBusy(false)
         }
-      }, [flash, openRisk, refresh])
+      }, [flash, openRisk, refresh, stopPolling])
 
       const startPreloginRisk = async () => {
         setBusy(true)
-        if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+        stopPolling()
         try {
           const res = await jpost('/qr/risk-start', {})
           if (!res.ok) throw new Error(res.error || '启动登录前人机验证失败')
@@ -449,10 +487,14 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const isPausedBlock = (b) => Boolean(b && (b.code === 'LOGIN_REQUIRED' || b.code === 'RATE_LIMITED'))
+      const activePaused = isPausedBlock(active && active.blocked)
       const badgeTone = !active ? 'warn' : (active.blocked ? 'bad' : 'good')
       const badgeText = !active
         ? '未登录'
-        : (active.blocked ? ('风控暂停：' + (active.blocked.message || '需人机验证')) : ('已登录：' + active.name + (active.isVip ? '（盐选会员）' : '')))
+        : (active.blocked
+            ? ((activePaused ? '请求已暂停：' : '上次触发风控：') + (active.blocked.message || (activePaused ? active.blocked.code : '建议先人机验证')))
+            : ('已登录：' + active.name + (active.isVip ? '（盐选会员）' : '')))
 
       return h('div', { 'data-lz-page': '' },
         !embedded && h('div', { 'data-lz-row': '' },
@@ -508,7 +550,7 @@ window.__ModuleLoader__.load({
             h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => startQr(true) }, '浏览器预热扫码'),
             h('button', { 'data-lz-btn': '', disabled: busy, onClick: startPreloginRisk }, '登录前人机验证'),
             active && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/check', {}, '账号连通正常') }, '检测连通性'),
-            active && active.blocked && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/unblock', { id: active.id }, '已解除风控暂停标记') }, '解除风控暂停'),
+            active && active.blocked && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/unblock', { id: active.id }, activePaused ? '已解除暂停标记' : '已清除风控标记') }, activePaused ? '解除暂停' : '清除风控标记'),
             h('button', { 'data-lz-btn': '', onClick: openConsole }, '页内打开控制台')
           ),
           qr && qr.qrDataUrl && h('div', { 'data-lz-row': '' },
@@ -541,7 +583,7 @@ window.__ModuleLoader__.load({
             accounts.map((a) => h('div', { key: a.id, 'data-lz-acc': '' },
               h('div', { 'data-lz-grow': '' },
                 h('div', { style: { fontSize: '13px', fontWeight: 500 } }, a.name + (a.isVip ? ' · 盐选' : '') + (a.active ? '（当前）' : '')),
-                h('div', { 'data-lz-note': '' }, a.blocked ? ('风控暂停：' + (a.blocked.message || '需验证')) : (a.urlToken ? '@' + a.urlToken : a.id))
+                h('div', { 'data-lz-note': '' }, a.blocked ? ((isPausedBlock(a.blocked) ? '请求已暂停：' : '上次触发风控：') + (a.blocked.message || '建议先验证')) : (a.urlToken ? '@' + a.urlToken : a.id))
               ),
               h('div', { 'data-lz-row': '' },
                 !a.active && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/switch', { id: a.id }, '已切换账号：' + a.name) }, '切换'),
@@ -565,7 +607,7 @@ window.__ModuleLoader__.load({
             )
           )
         ),
-        !onOpenConsole && h(ConsoleModal, { open: localConsoleOpen, onClose: () => setLocalConsoleOpen(false), flash })
+        !onOpenConsole && h(ConsoleModal, { open: localConsoleOpen, onClose: () => { setLocalConsoleOpen(false); refresh() }, flash })
       )
     }
 
@@ -599,10 +641,11 @@ window.__ModuleLoader__.load({
         flash(ok ? '已复制提示词，切回对话粘贴发送即可' : '复制失败，请手动复制：' + prompt, !ok)
       }
 
+      const activePaused = Boolean(active && active.blocked && (active.blocked.code === 'LOGIN_REQUIRED' || active.blocked.code === 'RATE_LIMITED'))
       const badgeTone = !active ? 'warn' : (active.blocked ? 'bad' : 'good')
       const badgeText = !active
         ? '未登录（请先在下方设置登录）'
-        : (active.blocked ? '风控暂停（需打开控制台验证）' : ('当前账号：' + active.name))
+        : (active.blocked ? (activePaused ? '请求已暂停（需打开控制台处理）' : '上次触发风控（建议打开控制台验证）') : ('当前账号：' + active.name))
 
       return h('div', { 'data-lz-page': '', 'data-lz-main': '' },
         h('div', { 'data-lz-row': '' },
@@ -878,7 +921,7 @@ window.__ModuleLoader__.load({
             )
           )
         ) : h(SettingsSection, { state, embedded: true, onOpenConsole: () => setConsoleOpen(true) }),
-        h(ConsoleModal, { open: consoleOpen, onClose: () => setConsoleOpen(false), flash })
+        h(ConsoleModal, { open: consoleOpen, onClose: () => { setConsoleOpen(false); state.refresh() }, flash })
       )
     }
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-zhihu-summary",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "DSH Zhihu assistant plugin (vibe-coded, read/search/comments/collections/drafts/images)",
   "license": "MIT",
   "author": "zy24xz31",
@@ -25,6 +25,7 @@
     }
   },
   "engines": {
+    "node": ">=22.0.0",
     "dsh": ">=0.2.1-rc.2 <0.3.0-0"
   },
   "dshGo": {
