@@ -79,6 +79,11 @@ window.__ModuleLoader__.load({
 [data-lz-tabs]{display:flex;gap:6px;border-bottom:1px solid var(--dsw-alias-border-primary,rgba(128,128,128,.2));padding-bottom:8px;}
 [data-lz-tab]{border:0;background:transparent;color:var(--dsw-alias-label-tertiary,#9aa0a6);padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;}
 [data-lz-tab][data-active="1"]{background:rgba(0,102,255,.16);color:#60a5fa;}
+[data-lz-risk-frame]{width:100%;height:420px;border:1px solid var(--dsw-alias-border-primary,rgba(128,128,128,.28));border-radius:8px;background:#fff;}
+[data-lz-modal-bg]{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.58);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}
+[data-lz-modal]{width:min(820px,100%);height:min(86vh,780px);background:var(--dsw-alias-bg-base,#14171f);color:var(--dsw-alias-label-primary,#edf1f7);border:1px solid var(--dsw-alias-border-primary,rgba(128,128,128,.3));border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.45);}
+[data-lz-modal-bar]{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--dsw-alias-border-primary,rgba(128,128,128,.2));background:var(--dsw-alias-bg-secondary,rgba(128,128,128,.08));}
+[data-lz-modal-frame]{flex:1;width:100%;border:0;background:#fff;}
 `
 
     const ensureStyles = () => {
@@ -143,18 +148,90 @@ window.__ModuleLoader__.load({
       return { loading, accounts, activeId, active, settings, setSettings, toast, flash, refresh }
     }
 
-    function SettingsSection({ state, embedded }) {
+    function buildRiskProxySrc(sessionId, riskUrl) {
+      let host = 'www.zhihu.com'
+      let targetPath = '/account/unhuman'
+      try {
+        const u = new URL(riskUrl || 'https://www.zhihu.com/account/unhuman')
+        host = u.hostname || 'www.zhihu.com'
+        targetPath = u.pathname + u.search
+      } catch { /* fallback */ }
+      const sep = targetPath.includes('?') ? '&' : '?'
+      return '/zhihu/risk-proxy/__host/' + host + targetPath + sep + '_aid=' + encodeURIComponent(sessionId)
+    }
+
+    function ConsoleModal({ open, onClose, flash }) {
+      const [nonce, setNonce] = React.useState(0)
+      React.useEffect(() => {
+        if (!open) return undefined
+        const onKey = (ev) => {
+          if (ev.key === 'Escape') onClose()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }, [open, onClose])
+
+      if (!open) return null
+      const fullUrl = (typeof location !== 'undefined' ? location.origin : '') + CONSOLE_PATH
+      const frameSrc = CONSOLE_PATH + (nonce ? '?_r=' + nonce : '')
+
+      return h('div', {
+        'data-lz-modal-bg': '',
+        onClick: (ev) => {
+          if (ev.target === ev.currentTarget) onClose()
+        },
+      },
+        h('div', { 'data-lz-modal': '', role: 'dialog', 'aria-label': '知乎独立控制台' },
+          h('div', { 'data-lz-modal-bar': '' },
+            h('div', { style: { fontWeight: 600, fontSize: '14px' }, 'data-lz-grow': '' }, '知乎独立控制台（页内同源）'),
+            h('button', { 'data-lz-btn': '', onClick: () => setNonce((n) => n + 1) }, '刷新'),
+            h('button', {
+              'data-lz-btn': '',
+              onClick: async () => {
+                const ok = await copyText(fullUrl)
+                if (flash) flash(ok ? '已复制控制台地址（需在已登录 DSH 的浏览器内打开）：' + fullUrl : '复制失败：' + fullUrl, !ok)
+              },
+            }, '复制地址'),
+            h('button', { 'data-lz-btn': 'primary', onClick: onClose }, '关闭')
+          ),
+          h('iframe', {
+            key: nonce,
+            'data-lz-modal-frame': '',
+            src: frameSrc,
+            title: '知乎独立控制台',
+          })
+        )
+      )
+    }
+
+    function SettingsSection({ state, embedded, onOpenConsole }) {
       const { accounts, active, settings, setSettings, toast, flash, refresh } = state
       const [draft, setDraft] = React.useState(settings)
       const [saving, setSaving] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [cookieText, setCookieText] = React.useState('')
       const [qr, setQr] = React.useState(null)
+      const [risk, setRisk] = React.useState(null)
+      const [localConsoleOpen, setLocalConsoleOpen] = React.useState(false)
       const pollRef = React.useRef(null)
+      const riskRef = React.useRef(null)
+
+      riskRef.current = risk
+
+      const openConsole = onOpenConsole || (() => setLocalConsoleOpen(true))
 
       React.useEffect(() => { setDraft(settings) }, [settings])
       React.useEffect(() => () => {
         if (pollRef.current) clearInterval(pollRef.current)
+      }, [])
+
+      const openRisk = React.useCallback((sessionId, riskUrl, mode, tip) => {
+        setRisk({
+          id: sessionId,
+          mode: mode || 'qr',
+          riskUrl: riskUrl || 'https://www.zhihu.com/account/unhuman',
+          tip: tip || '请在下方完成知乎安全验证，通过后会自动继续。',
+        })
       }, [])
 
       const saveSettings = async (reset) => {
@@ -172,26 +249,40 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const startQr = async () => {
+      const startQr = React.useCallback(async (usePrewarm = false, inheritAttemptId = '') => {
         setBusy(true)
         if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+        setRisk(null)
         try {
-          const res = await jpost('/qr/start', { useChromiumPrewarm: false })
+          const res = await jpost('/qr/start', {
+            useChromiumPrewarm: Boolean(usePrewarm),
+            inheritAttemptId: inheritAttemptId || '',
+          })
           if (!res.ok) throw new Error(res.error || '获取二维码失败')
           setQr(res)
+          if (res.status === 'risk_control') {
+            flash('生成二维码前触发知乎安全验证，请在下方完成验证')
+            openRisk(res.id, res.riskUrl, 'qr', res.message || '触发知乎安全验证：请在下方完成验证，通过后会自动重新生成二维码。')
+            return
+          }
           flash(res.message || '请使用知乎 App 扫码')
-          if (res.id) {
+          if (res.id && res.status === 'waiting') {
             pollRef.current = setInterval(async () => {
               try {
                 const p = await jget('/qr/poll?id=' + encodeURIComponent(res.id))
                 setQr((prev) => ({ ...(prev || {}), ...p }))
                 if (p.status === 'succeeded') {
                   clearInterval(pollRef.current); pollRef.current = null
+                  setRisk(null)
                   flash('扫码登录成功')
                   refresh()
-                } else if (p.status === 'expired' || p.status === 'failed' || p.status === 'risk_control') {
+                } else if (p.status === 'risk_control') {
                   clearInterval(pollRef.current); pollRef.current = null
-                  flash(p.message || '扫码结束', p.status !== 'succeeded')
+                  flash('扫码触发知乎安全验证，请在下方完成验证', true)
+                  openRisk(res.id, p.riskUrl, 'qr', p.message || '触发知乎安全验证：请在下方完成验证，通过后会自动重新生成二维码。')
+                } else if (p.status === 'expired' || p.status === 'failed') {
+                  clearInterval(pollRef.current); pollRef.current = null
+                  flash(p.message || '扫码结束', true)
                 }
               } catch { /* ignore transient */ }
             }, 2500)
@@ -201,7 +292,82 @@ window.__ModuleLoader__.load({
         } finally {
           setBusy(false)
         }
+      }, [flash, openRisk, refresh])
+
+      const startPreloginRisk = async () => {
+        setBusy(true)
+        if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
+        try {
+          const res = await jpost('/qr/risk-start', {})
+          if (!res.ok) throw new Error(res.error || '启动登录前人机验证失败')
+          setQr(res)
+          openRisk(res.id, res.riskUrl, 'qr', res.message || '请在下方完成知乎安全验证，通过后将自动生成登录二维码。')
+          flash('已打开登录前人机验证，过完验证将自动生成二维码')
+        } catch (err) {
+          flash(err?.message || '启动人机验证失败', true)
+        } finally {
+          setBusy(false)
+        }
       }
+
+      const startAccountRisk = async (accountId) => {
+        setBusy(true)
+        try {
+          const res = await jpost('/account/risk-start', { id: accountId })
+          if (!res.ok) throw new Error(res.error || '启动账号安全验证失败')
+          openRisk(res.id, res.riskUrl, 'account', res.message || '请在下方完成验证，通过后会自动刷新 Cookie 并恢复账号。')
+          flash('已打开账号安全验证，过完验证将自动恢复账号')
+        } catch (err) {
+          flash(err?.message || '启动账号安全验证失败', true)
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const finishRisk = React.useCallback(async () => {
+        const cur = riskRef.current
+        if (!cur) return
+        setBusy(true)
+        try {
+          if (cur.mode === 'account') {
+            const r = await jpost('/account/risk-complete', { id: cur.id })
+            setRisk(null)
+            if (!r.ok) {
+              flash('恢复失败：' + (r.error || '未知错误'), true)
+            } else {
+              flash('已保存验证 Cookie 并恢复账号，正在检测连通性…')
+              try {
+                const chk = await jpost('/account/check', {})
+                flash(chk.ok ? '账号验证通过且连通正常' : ('已保存 Cookie，连通检测提示：' + (chk.error || '请重试')), !chk.ok)
+              } catch (e) {
+                flash('已保存验证 Cookie，请点「检测连通性」确认', false)
+              }
+            }
+            refresh()
+            return
+          }
+          const inheritId = cur.id
+          setRisk(null)
+          await startQr(false, inheritId)
+        } catch (err) {
+          flash(err?.message || '验证后续处理失败', true)
+        } finally {
+          setBusy(false)
+        }
+      }, [flash, refresh, startQr])
+
+      React.useEffect(() => {
+        const onMsg = (ev) => {
+          if (typeof location !== 'undefined' && ev.origin !== location.origin) return
+          if (!ev.data || ev.data.type !== 'zhihu-risk-passed') return
+          const cur = riskRef.current
+          if (!cur) return
+          if (ev.data.id && ev.data.id !== cur.id) return
+          finishRisk()
+        }
+        window.addEventListener('message', onMsg)
+        return () => window.removeEventListener('message', onMsg)
+      }, [finishRisk])
 
       const importCookie = async () => {
         if (!cookieText.trim()) return flash('请先粘贴包含 z_c0 的 Cookie', true)
@@ -241,7 +407,7 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-lz-page': '' },
         !embedded && h('div', { 'data-lz-row': '' },
           h('h3', { 'data-lz-title': '', 'data-lz-grow': '' }, '知乎总结插件设置'),
-          h('a', { 'data-lz-btn': '', href: CONSOLE_PATH, target: '_blank', rel: 'noreferrer' }, '打开独立控制台 ↗')
+          h('button', { 'data-lz-btn': '', onClick: openConsole }, '打开独立控制台')
         ),
         toast && h('div', { 'data-lz-toast': toast.isErr ? 'err' : '' }, toast.msg),
 
@@ -288,14 +454,37 @@ window.__ModuleLoader__.load({
             h('span', { 'data-lz-badge': badgeTone }, badgeText)
           ),
           h('div', { 'data-lz-row': '' },
-            h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/check', {}, '账号连通正常') }, '检测连通性'),
+            h('button', { 'data-lz-btn': 'primary', disabled: busy, onClick: () => startQr(false) }, '扫码登录'),
+            h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => startQr(true) }, '浏览器预热扫码'),
+            h('button', { 'data-lz-btn': '', disabled: busy, onClick: startPreloginRisk }, '登录前人机验证'),
+            active && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/check', {}, '账号连通正常') }, '检测连通性'),
             active && active.blocked && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/unblock', { id: active.id }, '已解除风控暂停标记') }, '解除风控暂停'),
-            h('button', { 'data-lz-btn': '', disabled: busy, onClick: startQr }, '扫码登录'),
-            h('a', { 'data-lz-btn': '', href: CONSOLE_PATH, target: '_blank', rel: 'noreferrer' }, '风控人机验证台 ↗')
+            h('button', { 'data-lz-btn': '', onClick: openConsole }, '页内打开控制台')
           ),
           qr && qr.qrDataUrl && h('div', { 'data-lz-row': '' },
             h('img', { 'data-lz-qr': '', src: qr.qrDataUrl, alt: '知乎扫码登录' }),
             h('div', { 'data-lz-grow': '', 'data-lz-note': '' }, qr.message || '请打开知乎 App 扫描二维码')
+          ),
+          risk && h('div', { 'data-lz-card': '', style: { padding: '12px', gap: '8px' } },
+            h('div', { 'data-lz-row': '' },
+              h('div', { style: { fontWeight: 600, fontSize: '13px' }, 'data-lz-grow': '' }, risk.mode === 'account' ? '账号安全验证' : '登录前知乎人机验证'),
+              h('button', { 'data-lz-btn': 'primary', disabled: busy, onClick: finishRisk }, risk.mode === 'account' ? '验证完恢复账号' : '验证完生成二维码'),
+              h('button', {
+                'data-lz-btn': '',
+                onClick: async () => {
+                  const ok = await copyText(risk.riskUrl)
+                  flash(ok ? '已复制知乎验证原链接' : '复制失败：' + risk.riskUrl, !ok)
+                },
+              }, '复制验证链接'),
+              h('button', { 'data-lz-btn': '', onClick: () => setRisk(null) }, '收起')
+            ),
+            h('div', { 'data-lz-note': '' }, risk.tip),
+            h('iframe', {
+              key: risk.id,
+              'data-lz-risk-frame': '',
+              src: buildRiskProxySrc(risk.id, risk.riskUrl),
+              title: '知乎安全验证',
+            })
           ),
           accounts.length > 0 && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
             accounts.map((a) => h('div', { key: a.id, 'data-lz-acc': '' },
@@ -305,6 +494,7 @@ window.__ModuleLoader__.load({
               ),
               h('div', { 'data-lz-row': '' },
                 !a.active && h('button', { 'data-lz-btn': '', disabled: busy, onClick: () => runAction('/account/switch', { id: a.id }, '已切换账号：' + a.name) }, '切换'),
+                h('button', { 'data-lz-btn': a.blocked ? 'primary' : '', disabled: busy, onClick: () => startAccountRisk(a.id) }, '去过验证'),
                 h('button', { 'data-lz-btn': 'danger', disabled: busy, onClick: () => runAction('/account/delete', { id: a.id }, '已删除账号：' + a.name) }, '删除')
               )
             ))
@@ -323,7 +513,8 @@ window.__ModuleLoader__.load({
               h('button', { 'data-lz-btn': 'primary', disabled: busy, onClick: importCookie }, '验证并保存')
             )
           )
-        )
+        ),
+        !onOpenConsole && h(ConsoleModal, { open: localConsoleOpen, onClose: () => setLocalConsoleOpen(false), flash })
       )
     }
 
@@ -338,6 +529,7 @@ window.__ModuleLoader__.load({
       const state = useZhihuState()
       const { active, settings, toast, flash } = state
       const [tab, setTab] = React.useState('quick')
+      const [consoleOpen, setConsoleOpen] = React.useState(false)
       const [evalTarget, setEvalTarget] = React.useState('')
       const [readUrl, setReadUrl] = React.useState('')
       const [searchQuery, setSearchQuery] = React.useState('')
@@ -365,7 +557,7 @@ window.__ModuleLoader__.load({
         h('div', { 'data-lz-row': '' },
           h('h2', { 'data-lz-title': '', 'data-lz-grow': '' }, '知乎总结工作台'),
           h('span', { 'data-lz-badge': badgeTone }, badgeText),
-          h('a', { 'data-lz-btn': '', href: CONSOLE_PATH, target: '_blank', rel: 'noreferrer' }, '独立控制台 ↗')
+          h('button', { 'data-lz-btn': '', onClick: () => setConsoleOpen(true) }, '独立控制台')
         ),
         h('div', { 'data-lz-tabs': '' },
           h('button', { 'data-lz-tab': '', 'data-active': tab === 'quick' ? '1' : '0', onClick: () => setTab('quick') }, '快捷入口'),
@@ -634,7 +826,8 @@ window.__ModuleLoader__.load({
               }, '复制总结指令')
             )
           )
-        ) : h(SettingsSection, { state, embedded: true })
+        ) : h(SettingsSection, { state, embedded: true, onOpenConsole: () => setConsoleOpen(true) }),
+        h(ConsoleModal, { open: consoleOpen, onClose: () => setConsoleOpen(false), flash })
       )
     }
 
