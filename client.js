@@ -557,6 +557,139 @@ window.__ModuleLoader__.load({
       )
     }
 
+    const ZHIHU_QUICK_PROMPTS = [
+      {
+        id: 'hot',
+        label: '总结知乎热榜',
+        detail: '拉取当前热榜问题与高赞回答',
+        group: { name: 'feed', label: '信息流与搜索' },
+        prompt: '帮我调用 zhihu_feed（source: "hot"）读取当前知乎热榜及高赞回答，按话题做结构化总结。',
+      },
+      {
+        id: 'home',
+        label: '总结主页推荐',
+        detail: '拉取我的知乎主页推荐流',
+        group: { name: 'feed', label: '信息流与搜索' },
+        prompt: '帮我调用 zhihu_feed（source: "home"）读取我的知乎主页推荐流并总结重点。',
+      },
+      {
+        id: 'follow',
+        label: '查看关注动态',
+        detail: '看关注答主近期新内容',
+        group: { name: 'feed', label: '信息流与搜索' },
+        prompt: '帮我调用 zhihu_feed（source: "follow"）看看我关注的知乎答主最近发了什么值得看的内容。',
+      },
+      {
+        id: 'notifications',
+        label: '汇总通知与回复',
+        detail: '整理最近的评论与回复消息',
+        group: { name: 'feed', label: '信息流与搜索' },
+        prompt: '帮我调用 zhihu_feed（source: "notifications", category: "comments"）汇总我最近的知乎评论与回复，按需要回复的程度分类。',
+      },
+      {
+        id: 'search',
+        label: '搜索知乎内容',
+        detail: '按关键词搜高赞回答与文章',
+        group: { name: 'feed', label: '信息流与搜索' },
+        prompt: '帮我调用 zhihu_search 搜索知乎关于「」的高赞回答与文章，整理核心观点。',
+        fillKeyword: true,
+        hint: '请在「」中填入关键词后发送',
+      },
+      {
+        id: 'read',
+        label: '总结知乎链接',
+        detail: '读回答 / 文章 / 问题 / 想法正文',
+        group: { name: 'read', label: '阅读、讨论与评估' },
+        prompt: '帮我调用 zhihu_read 读取并总结这个知乎链接：',
+        acceptUrl: true,
+        hint: '请在末尾粘贴知乎链接后发送',
+      },
+      {
+        id: 'evaluate',
+        label: '评估收藏夹 / 盐选',
+        detail: '试读判断是否值得看',
+        group: { name: 'read', label: '阅读、讨论与评估' },
+        prompt: '帮我调用 zhihu_read（mode: "evaluate"）评估这个收藏夹或盐选作品值不值得读：',
+        acceptUrl: true,
+        hint: '请在末尾粘贴链接或盐选小说名后发送',
+      },
+      {
+        id: 'discussion',
+        label: '看问题高赞与评论',
+        detail: '抓问题回答列表或热评楼中楼',
+        group: { name: 'read', label: '阅读、讨论与评估' },
+        prompt: '帮我调用 zhihu_discussion 读取这个问题的高赞回答和热门评论，整理各方核心观点：',
+        acceptUrl: true,
+        hint: '请在末尾粘贴知乎问题或回答链接后发送',
+      },
+      {
+        id: 'member',
+        label: '分析答主主页',
+        detail: '查看简介、近期动态与代表作',
+        group: { name: 'read', label: '阅读、讨论与评估' },
+        prompt: '帮我调用 zhihu_member 查看这位知乎答主的主页简介与代表作高赞回答：',
+        acceptUrl: true,
+        hint: '请在末尾粘贴答主主页链接或 urlToken 后发送',
+      },
+      {
+        id: 'collection',
+        label: '整理我的收藏夹',
+        detail: '列出收藏夹并梳理建议（修改前先确认）',
+        group: { name: 'manage', label: '收藏与草稿箱' },
+        prompt: '帮我调用 zhihu_collection 列出我的知乎收藏夹，按主题帮我梳理整理建议（修改前先和我确认）。',
+      },
+      {
+        id: 'draft-answer',
+        label: '写回答存草稿箱',
+        detail: '保存为回答草稿，绝不自动发布',
+        group: { name: 'manage', label: '收藏与草稿箱' },
+        prompt: '帮我针对这个知乎问题写一份回答，并用 zhihu_draft（kind: "answer"）保存到草稿箱（不要公开发布）：',
+        acceptUrl: true,
+        hint: '请在末尾粘贴知乎问题链接后发送',
+      },
+      {
+        id: 'draft-article',
+        label: '写专栏存草稿箱',
+        detail: '保存为专栏文章草稿，绝不自动发布',
+        group: { name: 'manage', label: '收藏与草稿箱' },
+        prompt: '帮我写一篇知乎专栏文章，并用 zhihu_draft（kind: "article"）保存到草稿箱（不要公开发布），主题/要求：',
+        acceptUrl: true,
+        hint: '请在末尾填写文章主题或草稿链接后发送',
+      },
+    ]
+
+    function ZhihuCommandIcon(props) {
+      const size = (props && props.size) || 14
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: '1.8',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+      },
+        h('path', { d: 'M4 5.5h8.5' }),
+        h('path', { d: 'M8.5 5.5v13' }),
+        h('path', { d: 'M4 11.5h8.5' }),
+        h('path', { d: 'M8.5 13.5l3.5 4.5' }),
+        h('rect', { x: '14.5', y: '6.5', width: '5.5', height: '11', rx: '1.2' })
+      )
+    }
+
+    function mergePromptWithDraft(tpl, existing) {
+      const cur = String(existing || '').trim()
+      if (!cur) return tpl.prompt
+      if (tpl.acceptUrl && /^https?:\/\/[^\s]*zhihu\.com/i.test(cur)) {
+        return tpl.prompt + cur
+      }
+      if (tpl.fillKeyword && !cur.includes('\n') && cur.length <= 80) {
+        return tpl.prompt.replace('「」', `「${cur}」`)
+      }
+      return `${cur}\n${tpl.prompt}`
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -568,6 +701,70 @@ window.__ModuleLoader__.load({
           { name: 'settings.section', id: PANEL_ID, order: 55, label: '知乎总结' },
           () => h(SettingsPanel)
         ))
+
+        if (ctx && typeof ctx.inject === 'function') {
+          ctx.inject(['commandUi', 'sessions', 'conversation'], (scope) => {
+            const commandUi = typeof scope.get === 'function' ? scope.get('commandUi') : scope.commandUi
+            const sessions = typeof scope.get === 'function' ? scope.get('sessions') : scope.sessions
+            const conversation = typeof scope.get === 'function' ? scope.get('conversation') : scope.conversation
+            if (!commandUi || typeof commandUi.register !== 'function') return
+
+            const disposeCmd = commandUi.register({
+              name: 'zhihu',
+              label: () => '知乎',
+              description: () => '一键填入知乎常用提示词（热榜 / 主页 / 链接 / 盐选 / 讨论 / 草稿）',
+              icon: ZhihuCommandIcon,
+              available: () => true,
+              ui: {
+                kind: 'popupSelect',
+                searchMode: 'substring',
+                searchLabels: () => ({
+                  placeholder: '搜索知乎快捷提示词（热榜 / 链接 / 盐选 / 评论 / 草稿…）',
+                  empty: '暂无可用提示词',
+                  noResults: '没有匹配的知乎指令',
+                }),
+                options: async () => ZHIHU_QUICK_PROMPTS.map((item) => ({
+                  id: item.id,
+                  label: item.label,
+                  detail: item.detail,
+                  group: item.group,
+                })),
+                onSelect: async (option, session) => {
+                  const tpl = ZHIHU_QUICK_PROMPTS.find((item) => item.id === option?.id)
+                  if (!tpl) return
+                  setTimeout(() => {
+                    try {
+                      const actx = sessions && typeof sessions.scope === 'function' ? sessions.scope(session.sessionId) : undefined
+                      const shell = actx && conversation && conversation.input && typeof conversation.input.for === 'function'
+                        ? conversation.input.for(actx)
+                        : null
+                      if (shell && typeof shell.setDraft === 'function') {
+                        let existing = ''
+                        try {
+                          if (typeof shell.projection?.clipboardText === 'string') existing = shell.projection.clipboardText
+                        } catch { /* ignore */ }
+                        const nextText = mergePromptWithDraft(tpl, existing)
+                        shell.setDraft(nextText)
+                        if (typeof shell.focus === 'function') shell.focus()
+                        if (tpl.hint && !existing.trim() && typeof shell.notify === 'function') {
+                          shell.notify('info', tpl.hint)
+                        }
+                        return
+                      }
+                    } catch { /* fallback to clipboard */ }
+                    copyText(tpl.prompt)
+                  }, 0)
+                },
+              },
+            })
+
+            if (typeof scope.effect === 'function') {
+              scope.effect(() => () => {
+                try { if (typeof disposeCmd === 'function') disposeCmd() } catch { /* ignore */ }
+              })
+            }
+          })
+        }
 
         if (ctx && typeof ctx.effect === 'function') {
           ctx.effect(() => () => {
