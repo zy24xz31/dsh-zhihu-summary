@@ -678,11 +678,19 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function extractZhihuUrl(text) {
+      const m = String(text || '').match(/https?:\/\/[^\s<>"'\]）)]+/i)
+      if (!m) return ''
+      const u = m[0].replace(/[.,;:!?，。；：！？]+$/, '')
+      return /(?:^https?:\/\/(?:[^/]+\.)?zhihu\.com\/|^https?:\/\/zhihu\.app\.link\/)/i.test(u) ? u : ''
+    }
+
     function mergePromptWithDraft(tpl, existing) {
       const cur = String(existing || '').trim()
       if (!cur) return tpl.prompt
-      if (tpl.acceptUrl && /^https?:\/\/[^\s]*zhihu\.com/i.test(cur)) {
-        return tpl.prompt + cur
+      if (tpl.acceptUrl) {
+        const zhUrl = extractZhihuUrl(cur)
+        if (zhUrl) return tpl.prompt + zhUrl
       }
       if (tpl.fillKeyword && !cur.includes('\n') && cur.length <= 80) {
         return tpl.prompt.replace('「」', `「${cur}」`)
