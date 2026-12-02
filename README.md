@@ -1,4 +1,4 @@
-# dsh-zhihu-summary (v0.4.1)
+# dsh-zhihu-summary (v0.4.2)
 
 基于本机知乎登录态的 DSH（DeepSeek Harness）个人非官方知乎助手与工具箱：支持在手机原生界面（ccch1mneyyy/dsh-Go）、网页端设置页以及 Windows / macOS / Linux 桌面环境使用，可让 AI 辅助完成信息流总结、单篇与盐选评估、正文与评论区看图、搜索、查答主、管理收藏夹与起草回答/文章草稿。
 
@@ -18,10 +18,10 @@
 | --- | --- |
 | `zhihu_account` | 查看当前登录状态、已保存账号列表、风控状态与抓取设置 |
 | `zhihu_feed` | 读取信息流与通知收件箱：`source="home"`（主页推荐）/ `"hot"`（热榜与高赞回答）/ `"follow"`（关注动态）/ `"notifications"`（通知收件箱，默认跨页过滤评论与回复） |
-| `zhihu_search` | 按关键词综合搜索回答、文章与问题（签名 v4 `search_v3`） |
+| `zhihu_search` | 按关键词综合搜索回答、文章、问题与用户（`type="general" \| "people"`，签名 v4 `search_v3`） |
 | `zhihu_read` | 读取单个知乎链接正文、配图索引（`[图N]`，最多 300 张）与热评，支持超长文分段续读；或以 `mode="evaluate"` 评估收藏夹 / 专栏 / 盐选作品是否值得读 |
 | `zhihu_discussion` | 分页读取问题下的回答列表（`mode="answers"`，支持热度/最新与游标翻页），或读取回答/文章/想法/问题的评论区及楼中楼回复（`mode="comments"`，主评每页 9 条，传主评 ID + `type="comment"` 每页 20 条展开完整楼中楼） |
-| `zhihu_member` | 读取指定用户主页简介、获赞/关注统计、近期动态流与代表作 |
+| `zhihu_member` | 读取指定用户主页简介、获赞/关注统计、近期动态流与代表作（支持直接传 `urlToken`、主页链接或答主昵称） |
 | `zhihu_collection` | 列出收藏夹（`list`）、分页读取收藏夹条目（`items`），或批量添加/取消收藏（`add` / `remove`，内置 2.4–3.8 秒随机间隔） |
 | `zhihu_draft` | 管理回答（`kind="answer"`）或专栏文章（`kind="article"`）草稿箱：自动 Markdown 转富文本、默认 `create_only` 防覆盖、**绝不自动公开发布** |
 | `zhihu_download_images` | 按需下载知乎正文/评论区配图（仅放行 `*.zhimg.com`）到本机临时缓存，供 `read_image` 视觉读图 |
