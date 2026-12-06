@@ -1,4 +1,4 @@
-# dsh-zhihu-summary (v0.4.3)
+# dsh-zhihu-summary (v0.4.4)
 
 基于本机知乎登录态的 DSH（DeepSeek Harness）个人非官方知乎助手与工具箱：支持在手机原生界面（ccch1mneyyy/dsh-Go）、网页端设置页以及 Windows / macOS / Linux 桌面环境使用，可让 AI 辅助完成信息流总结、单篇与盐选评估、正文与评论区看图、搜索、查答主、管理收藏夹与起草回答/文章草稿。
 

@@ -679,9 +679,12 @@ window.__ModuleLoader__.load({
     }
 
     function extractZhihuUrl(text) {
-      const m = String(text || '').match(/https?:\/\/[^\s<>"'\]）)]+/i)
+      const raw = String(text || '')
+      const m = raw.match(/https?:\/\/[^\s<>"'\])）】」》”’]+/i) ||
+        raw.match(/(?:^|[\s（(【「《"'])((?:[A-Za-z0-9-]+\.)*zhihu\.com\/[^\s<>"'\])）】」》”’]+|zhihu\.app\.link\/[^\s<>"'\])）】」》”’]+)/i)
       if (!m) return ''
-      const u = m[0].replace(/[.,;:!?，。；：！？]+$/, '')
+      const candidate = (m[1] || m[0]).replace(/[.,;:!?，。；：！？）)】」》”’]+$/, '')
+      const u = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`
       return /(?:^https?:\/\/(?:[^/]+\.)?zhihu\.com\/|^https?:\/\/zhihu\.app\.link\/)/i.test(u) ? u : ''
     }
 
