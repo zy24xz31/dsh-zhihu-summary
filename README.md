@@ -1,4 +1,4 @@
-# dsh-zhihu-summary (v0.4.4)
+# dsh-zhihu-summary (v0.4.5)
 
 基于本机知乎登录态的 DSH（DeepSeek Harness）个人非官方知乎助手与工具箱：支持在手机原生界面（ccch1mneyyy/dsh-Go）、网页端设置页以及 Windows / macOS / Linux 桌面环境使用，可让 AI 辅助完成信息流总结、单篇与盐选评估、正文与评论区看图、搜索、查答主、管理收藏夹与起草回答/文章草稿。
 
@@ -39,7 +39,7 @@
 
 ## 安装步骤（请在审阅源码后安装）
 
-> 环境要求：Node.js `>=22.0.0`，DSH `>=0.2.1-rc.2 <0.3.0-0`。
+> 环境要求：Node.js `>=22.0.0`，DSH `>=0.2.1-rc.2`（已验证兼容 `0.3.0-rc.1`，不再锁死上限）。
 
 ### 方式 A：Linux / DSH 手机端（Ubuntu proot）
 1. 克隆仓库到 `~/.dsh/dsh-go/plugins/dsh-zhihu-summary`：

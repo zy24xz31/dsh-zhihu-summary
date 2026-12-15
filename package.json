@@ -1,6 +1,6 @@
 {
   "name": "dsh-zhihu-summary",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "DSH Zhihu assistant plugin (vibe-coded, feed/read/discussion/search/member/collection/draft/images)",
   "license": "MIT",
   "author": "zy24xz31",
@@ -19,7 +19,6 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins",
         "@deepseek-ai/dsh-client-ui-commands",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-api-session-controller"
@@ -27,8 +26,7 @@
     }
   },
   "engines": {
-    "node": ">=22.0.0",
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+    "node": ">=22.0.0"
   },
   "dshGo": {
     "v": 1,
