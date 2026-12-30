@@ -521,7 +521,7 @@ window.__ModuleLoader__.load({
               h('button', { 'data-lz-btn': '', disabled: busy, onClick: cancelBrowserVerify }, '取消并关闭窗口')
             ),
             h('div', { 'data-lz-note': '' },
-              '已在本机弹出真实 Chrome/Edge 窗口并直连知乎官方域名（不经过 DSH 同源代理）。完成验证或登录后会自动吸回最新 Cookie 并关闭窗口，也可手动点击上方「同步 Cookie」。'
+              browserSession.message || '已在本机弹出真实 Chrome/Edge 窗口并直连知乎官方域名（不经过 DSH 同源代理）。完成验证或登录后会自动吸回最新 Cookie 并关闭窗口，也可手动点击上方「同步 Cookie」。'
             )
           ),
           accounts.length > 0 && h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } },
