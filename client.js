@@ -105,9 +105,9 @@ window.__ModuleLoader__.load({
 
     const SETTING_FIELDS = [
       { key: 'homeLimit', label: '主页推荐条数', note: '1–20 条（默认 10）', min: 1, max: 20 },
-      { key: 'homeMaxChars', label: '主页单条字数上限', note: '1,000–100,000 字（默认 15,000）', min: 1000, max: 100000 },
-      { key: 'hotQuestions', label: '热榜抓取问题数', note: '1–20 题（默认 5）', min: 1, max: 20 },
-      { key: 'hotAnswersPerQuestion', label: '热榜每题回答数', note: '1–10 个（默认 3）', min: 1, max: 10 },
+      { key: 'homeMaxChars', label: '主页单条字数上限', note: '1,000–100,000 字（默认 10,000）', min: 1000, max: 100000 },
+      { key: 'hotQuestions', label: '热榜抓取问题数', note: '1–10 题（默认 5）', min: 1, max: 10 },
+      { key: 'hotAnswersPerQuestion', label: '热榜每题回答数', note: '1–5 个（默认 3）', min: 1, max: 5 },
       { key: 'hotMaxChars', label: '热榜单回答字数上限', note: '1,000–100,000 字（默认 10,000）', min: 1000, max: 100000 },
       { key: 'yanxuanTrialMaxChars', label: '盐选试读每章字数上限', note: '3,000–100,000 字（默认 15,000）', min: 3000, max: 100000 },
       { key: 'readUrlMaxChars', label: '指定链接单次字数上限', note: '5,000–200,000 字（默认 60,000）', min: 5000, max: 200000 },
@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       const [browserSession, setBrowserSession] = React.useState(null)
       const [settings, setSettings] = React.useState({
         homeLimit: 10,
-        homeMaxChars: 15000,
+        homeMaxChars: 10000,
         hotQuestions: 5,
         hotAnswersPerQuestion: 3,
         hotMaxChars: 10000,
